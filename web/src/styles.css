@@ -171,6 +171,7 @@ input:focus, select:focus { border-color: var(--primary); outline: none; }
 
 .secret { background: var(--well); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
 .code { font-size: 2rem; font-weight: 800; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; color: var(--primary); user-select: all; }
+.wrap { overflow-wrap: anywhere; word-break: break-all; user-select: all; }
 
 /* ---- small screens: the sidebar becomes a scrolling bar above the page ---- */
 @media (max-width: 960px) {

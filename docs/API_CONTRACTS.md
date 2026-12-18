@@ -834,3 +834,59 @@ acknowledged only after the commit.
 
 ### `GET /api/v1/journeys/{journey_id}/events?limit=&offset=`
 The owner's events in occurrence order (limit <= 200). Delivery time (`received_at`) is separate from `occurred_at`.
+
+## Share links (ADR-029, migration 0008)
+
+Parent and family admin endpoints use the normal user token. The two `/share/...` endpoints are for the person who got
+the link: sign-in needs no token, and the view needs the viewer token (`pks_...`) that sign-in returns. A viewer token is
+refused by every other endpoint, and a user token is refused by the view.
+
+### `POST /api/v1/shares` -> `201`
+`{"member_id": "<uuid>", "label": "Grandma | null"}` (label: plain text, at most 60 characters).
+Response, shown once and never again:
+`{"share_id", "member_id", "label", "link_token", "username", "password", "expires_at"}`. The web app turns
+`link_token` into `https://<web host>/share#<link_token>`.
+- `403 FORBIDDEN` for a guardian or child; `404 NOT_FOUND_OR_NOT_VISIBLE` for a member of another family or an unknown
+  member; `400 VALIDATION_ERROR` when the member is not a child; `409 CONFLICT` at 20 active links in the family.
+- Rate limit: 20 per hour per user.
+
+### `GET /api/v1/families/{family_id}/shares`
+Parents and family admins. Newest 50: `{"shares": [{"share_id", "member_id", "member_name", "label", "username",
+"state": "active|expired|revoked|locked", "created_at", "expires_at", "last_viewed_at"}]}`. Never returns the link or
+password.
+
+### `DELETE /api/v1/shares/{share_id}` -> `204`
+Parents and family admins. Stops the link and ends any viewer session at once. Stopping an already stopped link is
+also `204`. Another family's link is `404`.
+
+### `POST /api/v1/share/session` -> `201` (no token)
+`{"link": "<link token or the whole link>", "username": "piko-...", "password": "XXXX-XXXX-XXXX"}`. The password is
+accepted with or without dashes or spaces and in either case. Response: `{"viewer_token": "pks_...", "expires_at"}`.
+- Any refusal is `401 AUTH_INVALID "Invalid or expired share link."`, whatever the cause. The 10th wrong password locks
+  the link. A successful sign-in ends any earlier viewer session on that link.
+- Rate limit: 10 per 5 minutes per IP.
+
+### `GET /api/v1/share/view` (viewer token)
+```json
+{
+  "member_name": "Asha", "label": "Grandma", "expires_at": "...",
+  "available": true, "freshness": "fresh|stale|unknown", "freshness_seconds": 42,
+  "device_status": "online|offline|unknown",
+  "coordinates": {"latitude": 0.0, "longitude": 0.0}, "accuracy_meters": 12.0, "occurred_at": "...",
+  "health": {"battery_percent": 80, "battery_is_charging": false, "battery_updated_at": "...",
+             "network_type": "wifi", "network_updated_at": "..."},
+  "route": [{"latitude": 0.0, "longitude": 0.0, "occurred_at": "..."}],
+  "route_since": "<link creation time>", "route_truncated": false
+}
+```
+`coordinates` is `null` when no location is known or the last fix is older than 24 hours. `route` holds location points
+from the link's creation onward, oldest first, at most the newest 500. No ids, SOS, messages or journeys. Once the link
+has ended for any reason: `401 AUTH_INVALID "This share link has ended."`. Rate limit: 30 per minute per IP.
+
+| Endpoint | Auth | Method | Purpose |
+|----------|------|--------|---------|
+| `/api/v1/shares` | Token (parent/admin) | POST | Make a 24-hour link |
+| `/api/v1/families/{id}/shares` | Token (parent/admin) | GET | List links |
+| `/api/v1/shares/{id}` | Token (parent/admin) | DELETE | Stop a link |
+| `/api/v1/share/session` | None | POST | Viewer sign-in |
+| `/api/v1/share/view` | Viewer token | GET | What the viewer sees |

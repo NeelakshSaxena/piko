@@ -5,6 +5,7 @@ import { Avatar, Card, Chip, ErrorState, Loading, PageTitle, StatusBadge } from 
 import { ageSeconds, formatAge, formatDateTime } from '../lib/format'
 import { useNow } from '../lib/useAsync'
 import { InviteSection, PairingSection } from './ManageSections'
+import { ShareSection } from './ShareSection'
 
 const ROLE_LABEL: Record<string, string> = { parent: 'Parent', family_admin: 'Family admin', guardian: 'Guardian', child: 'Child' }
 
@@ -84,6 +85,8 @@ export function FamilyPage() {
               </Card>
             )}
           </section>
+
+          {canManage && <ShareSection familyId={state.family.id} />}
 
           {canManage ? (
             <div className="two-col even">

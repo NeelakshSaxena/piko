@@ -745,3 +745,65 @@ def list_journey_events(
         ],
         has_more=more,
     )
+
+
+# ---- share links (ADR-029) ----
+@router.post("/shares", status_code=201, response_model=s.ShareCreateResponse)
+def create_share(
+    body: s.ShareCreateRequest, request: Request, response: Response, db: Db, user: CurrentUser
+) -> object:
+    rate_limit(request, response, "share-create", str(user.user_id), 20, 3600)
+    issued = request.app.state.shares.create(db, user, body.member_id, body.label)
+    return s.ShareCreateResponse(**vars(issued))
+
+
+@router.get("/families/{family_id}/shares", response_model=s.ShareListResponse)
+def list_shares(family_id: uuid.UUID, request: Request, db: Db, user: CurrentUser) -> object:
+    rows = request.app.state.shares.list_for_family(db, user, family_id)
+    return s.ShareListResponse(shares=[s.ShareOut(**vars(r)) for r in rows])
+
+
+@router.delete("/shares/{share_id}", status_code=204)
+def revoke_share(share_id: uuid.UUID, request: Request, db: Db, user: CurrentUser) -> Response:
+    request.app.state.shares.revoke(db, user, share_id)
+    return Response(status_code=204)
+
+
+@router.post("/share/session", status_code=201, response_model=s.ShareSignInResponse)
+def share_sign_in(
+    body: s.ShareSignInRequest, request: Request, response: Response, db: Db
+) -> object:
+    ip = client_ip(request)
+    rate_limit(request, response, "share-signin", ip, 10, 300)
+    viewer = request.app.state.shares.sign_in(
+        db, link=body.link, username=body.username, password=body.password, ip=ip
+    )
+    return s.ShareSignInResponse(viewer_token=viewer.viewer_token, expires_at=viewer.expires_at)
+
+
+@router.get("/share/view", response_model=s.SharedViewResponse)
+def share_view(request: Request, response: Response, db: Db, token: BearerToken) -> object:
+    rate_limit(request, response, "share-view", client_ip(request), 30)
+    v = request.app.state.shares.view(db, token)
+    loc = v.location
+    coordinates = (
+        s.CoordinatesOut(latitude=loc.latitude, longitude=loc.longitude)
+        if loc.available and loc.latitude is not None and loc.longitude is not None
+        else None
+    )
+    return s.SharedViewResponse(
+        member_name=v.member_name,
+        label=v.label,
+        expires_at=v.expires_at,
+        available=loc.available,
+        freshness=loc.freshness,
+        freshness_seconds=loc.freshness_seconds,
+        device_status=loc.device_status,
+        coordinates=coordinates,
+        accuracy_meters=loc.accuracy_meters if coordinates else None,
+        occurred_at=loc.occurred_at,
+        health=s.ShareHealthOut(**vars(v.health)),
+        route=[s.RoutePointOut(**vars(p)) for p in v.route],
+        route_since=v.route_since,
+        route_truncated=v.route_truncated,
+    )

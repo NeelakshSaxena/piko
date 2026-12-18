@@ -7,7 +7,8 @@
 - audit events older than `audit_retention_days` (365);
 - finished notification-outbox rows older than `outbox_retention_days` (30);
 - refresh sessions that expired or were revoked more than a week ago, and old used/expired pairing and
-  invitation codes.
+  invitation codes;
+- share links (ADR-029) a week after they expired or were revoked.
 
 SOS incidents are NEVER deleted here: they are safety records (docs/DATA_MODEL.md). Deletion happens in
 bounded batches so a large backlog cannot hold a lock or exhaust a free-tier database's time limit, and a
@@ -101,6 +102,14 @@ class RetentionService:
                 "member_invitations",
                 "t.expires_at < :cut",
                 {"cut": now - timedelta(days=30)},
+            ),
+            (
+                # 24-hour links (ADR-029): the row is kept a week after it ends so the parent's list
+                # still shows what was shared, then it goes. The audit trail keeps the metadata.
+                "share_links",
+                "share_links",
+                "(t.expires_at < :cut OR t.revoked_at < :cut)",
+                {"cut": now - timedelta(days=7)},
             ),
         ]
 

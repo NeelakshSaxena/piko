@@ -481,3 +481,79 @@ class JourneyEventOut(Response):
 class JourneyEventListResponse(Response):
     events: list[JourneyEventOut]
     has_more: bool
+
+
+# --- share links (ADR-029) ---
+class ShareCreateRequest(Request):
+    member_id: uuid.UUID
+    label: PlainText | None = Field(default=None, max_length=60)
+
+
+class ShareCreateResponse(Response):
+    share_id: uuid.UUID
+    member_id: uuid.UUID
+    label: str | None
+    link_token: str
+    username: str
+    password: str
+    expires_at: datetime
+
+
+class ShareOut(Response):
+    share_id: uuid.UUID
+    member_id: uuid.UUID
+    member_name: str | None
+    label: str | None
+    username: str
+    state: Literal["active", "expired", "revoked", "locked"]
+    created_at: datetime
+    expires_at: datetime
+    last_viewed_at: datetime | None
+
+
+class ShareListResponse(Response):
+    shares: list[ShareOut]
+
+
+class ShareSignInRequest(Request):
+    link: str = Field(min_length=1, max_length=200)
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=64)
+
+
+class ShareSignInResponse(Response):
+    viewer_token: str
+    expires_at: datetime
+
+
+class ShareHealthOut(Response):
+    battery_percent: int | None
+    battery_is_charging: bool | None
+    battery_updated_at: datetime | None
+    network_type: str | None
+    network_updated_at: datetime | None
+
+
+class RoutePointOut(Response):
+    latitude: float
+    longitude: float
+    occurred_at: datetime
+
+
+class SharedViewResponse(Response):
+    """Only what a share viewer may see: no ids, no SOS, no messages, no journeys (ADR-029)."""
+
+    member_name: str | None
+    label: str | None
+    expires_at: datetime
+    available: bool
+    freshness: Literal["fresh", "stale", "unknown"]
+    freshness_seconds: int | None
+    device_status: Literal["online", "offline", "unknown"]
+    coordinates: CoordinatesOut | None = None
+    accuracy_meters: float | None = None
+    occurred_at: datetime | None = None
+    health: ShareHealthOut
+    route: list[RoutePointOut]
+    route_since: datetime
+    route_truncated: bool

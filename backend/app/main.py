@@ -29,6 +29,7 @@ from app.services.messages import MessageService
 from app.services.notifications import NotificationService, PushTransport
 from app.services.push import PushRegistry
 from app.services.retention import RetentionService
+from app.services.shares import ShareService
 from app.services.sos import SosService
 from app.services.telemetry import TelemetryService
 
@@ -80,6 +81,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.auth = AuthService(settings, tokens, hmac_key)
     app.state.devices = DeviceService(settings, hmac_key)
     app.state.invitations = InvitationService(settings, hmac_key)
+    app.state.shares = ShareService(hmac_key)
     app.state.telemetry = TelemetryService(settings)
     app.state.push = PushRegistry(settings, hmac_key)
     app.state.notifier = NotificationService(settings, app.state.push, build_transports(settings))
