@@ -4,6 +4,7 @@
 - messages older than `message_retention_days` (90);
 - journey events (observations) older than 90 days; journeys stay until their owner deletes them, except that
   deletion tombstones go after 30 days and the journeys of a device revoked more than 30 days ago go with it;
+- password-reset rows older than a day (ADR-030);
 - audit events older than `audit_retention_days` (365);
 - finished notification-outbox rows older than `outbox_retention_days` (30);
 - refresh sessions that expired or were revoked more than a week ago, and old used/expired pairing and
@@ -72,6 +73,12 @@ class RetentionService:
                 "journeys",
                 "t.device_id IN (SELECT d.id FROM devices d WHERE d.revoked_at < :cut)",
                 {"cut": now - timedelta(days=30)},
+            ),
+            (
+                "password_resets",  # reset codes live 15 minutes; keep a day for the hourly cap and support
+                "password_resets",
+                "t.created_at < :cut",
+                {"cut": now - timedelta(days=1)},
             ),
             (
                 "audit_events",

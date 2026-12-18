@@ -31,6 +31,9 @@ PUBLIC = {
     ("POST", "/api/v1/internal/outbox/run"),  # shared-secret header (ADR-023), tested separately
     ("GET", "/api/v1/internal/outbox/health"),  # same
     ("POST", "/api/v1/internal/retention/run"),  # same
+    ("POST", "/api/v1/auth/password-reset/request"),  # email in body (ADR-030)
+    ("POST", "/api/v1/auth/password-reset/verify"),  # emailed code in body
+    ("POST", "/api/v1/auth/password-reset/complete"),  # one-use reset token in body
 }
 
 

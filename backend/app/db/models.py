@@ -192,12 +192,38 @@ class RefreshSession(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(TS)
 
 
+class PasswordReset(Base):
+    """A password-reset code sent to the account's own email (ADR-030).
+
+    Only a keyed HMAC of the code is stored. A correct code is exchanged once for a short-lived reset
+    token (stored as SHA-256), which sets the new password. A new request supersedes older ones."""
+
+    __tablename__ = "password_resets"
+    __table_args__ = (
+        CheckConstraint(_in("status", ("pending", "verified", "used", "revoked", "locked"))),
+        Index("ix_password_resets_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    code_hash: Mapped[str] = mapped_column(String(64))  # keyed HMAC, bound to the user
+    reset_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(TS)
+    verified_at: Mapped[datetime | None] = mapped_column(TS)
+    token_expires_at: Mapped[datetime | None] = mapped_column(TS)
+    used_at: Mapped[datetime | None] = mapped_column(TS)
+
+
 AUDIT_ACTIONS = (
     "login", "logout", "device_paired", "device_revoked", "member_invited", "member_revoked",
     "location_accessed", "sos_created", "sos_resolved", "credential_rotated", "session_revoked",
     "settings_changed", "member_joined", "sos_acknowledged", "push_registered", "push_revoked",
     "message_read", "mcp_token_issued", "mcp_token_revoked", "mcp_tool_called",
     "share_created", "share_revoked", "share_signed_in",
+    "password_reset_requested", "password_reset_verified", "password_reset_completed",
 )  # fmt: skip
 AUDIT_RESOURCES = ("user", "family", "device", "member", "incident", "share")
 

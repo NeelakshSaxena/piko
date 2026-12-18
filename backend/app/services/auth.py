@@ -170,9 +170,11 @@ class AuthService:
             # Failures before the last successful login no longer count: a typo after a correct
             # password must not push a legitimate user into a lockout. (A locked account cannot
             # log in, so success can never be produced by guessing.)
+            # A completed password reset also counts: guesses against the old password must not
+            # lock the owner out of the new one (ADR-030).
             last_ok = db.scalar(
                 select(func.max(AuditEvent.created_at)).where(
-                    AuditEvent.action == "login",
+                    AuditEvent.action.in_(("login", "password_reset_completed")),
                     AuditEvent.outcome == "success",
                     AuditEvent.actor_user_id == user_id,
                 )

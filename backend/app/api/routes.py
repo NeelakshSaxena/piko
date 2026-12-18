@@ -105,6 +105,46 @@ def revoke_session(request: Request, db: Db, user: CurrentUser) -> Response:
     return Response(status_code=204)
 
 
+# ---- password reset by emailed code (ADR-030) ----
+@router.post(
+    "/auth/password-reset/request", status_code=202, response_model=s.PasswordResetRequestResponse
+)
+def request_password_reset(
+    body: s.PasswordResetRequest, request: Request, response: Response, db: Db
+) -> object:
+    ip = client_ip(request)
+    rate_limit(request, response, "reset-request", ip, 5, 3600)
+    request.app.state.password_reset.request(db, email=body.email, ip=ip)
+    return s.PasswordResetRequestResponse(
+        status="sent_if_account_exists",
+        code_expires_in=request.app.state.settings.password_reset_code_ttl_seconds,
+    )
+
+
+@router.post("/auth/password-reset/verify", response_model=s.PasswordResetVerifyResponse)
+def verify_password_reset(
+    body: s.PasswordResetVerifyRequest, request: Request, response: Response, db: Db
+) -> object:
+    ip = client_ip(request)
+    rate_limit(request, response, "reset-verify", ip, 10, 3600)
+    issued = request.app.state.password_reset.verify(db, email=body.email, code=body.code, ip=ip)
+    return s.PasswordResetVerifyResponse(reset_token=issued.token, expires_in=issued.expires_in)
+
+
+@router.post("/auth/password-reset/complete", status_code=204)
+def complete_password_reset(
+    body: s.PasswordResetCompleteRequest, request: Request, response: Response, db: Db
+) -> Response:
+    ip = client_ip(request)
+    rate_limit(request, response, "reset-complete", ip, 10, 3600)
+    if not password_is_acceptable_length(body.new_password):
+        raise ApiError("VALIDATION_ERROR", "Password must be at most 72 bytes.")
+    request.app.state.password_reset.complete(
+        db, reset_token=body.reset_token, new_password=body.new_password, ip=ip
+    )
+    return Response(status_code=204)
+
+
 # ---- families ----
 @router.get("/families", response_model=s.FamilyListResponse)
 def list_families(db: Db, user: CurrentUser) -> object:

@@ -7,6 +7,7 @@ import { FleetProvider } from "./auth/FleetContext";
 import { SosProvider } from "./auth/SosContext";
 import { Loading } from "./components/ui";
 import { JoinPage } from "./pages/JoinPage";
+import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { SignupPage } from "./pages/SignupPage";
@@ -103,6 +104,7 @@ export function AppRoutes() {
         <Route path="/landing" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/join" element={<JoinPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/share" element={<SharePage />} />

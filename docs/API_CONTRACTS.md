@@ -890,3 +890,21 @@ has ended for any reason: `401 AUTH_INVALID "This share link has ended."`. Rate 
 | `/api/v1/shares/{id}` | Token (parent/admin) | DELETE | Stop a link |
 | `/api/v1/share/session` | None | POST | Viewer sign-in |
 | `/api/v1/share/view` | Viewer token | GET | What the viewer sees |
+
+## Password reset (ADR-030, migration 0009)
+
+No token. All three answer `503 SERVICE_UNAVAILABLE` while SMTP is not set up on the server.
+
+### `POST /api/v1/auth/password-reset/request` -> `202`
+`{"email": "pat@example.com"}` -> `{"status": "sent_if_account_exists", "code_expires_in": 900}` for every address,
+known or not. Takes at least 2.5 seconds. Rate limit: 5 per hour per IP; at most 3 codes per account per hour.
+
+### `POST /api/v1/auth/password-reset/verify` -> `200`
+`{"email", "code"}` (code with or without dashes, any case) -> `{"reset_token", "expires_in": 600}`. Wrong, expired,
+used or unknown: `401 AUTH_INVALID "That code is wrong or has expired. Ask for a new code."`; the 5th wrong code locks
+it. Rate limit: 10 per hour per IP.
+
+### `POST /api/v1/auth/password-reset/complete` -> `204`
+`{"reset_token", "new_password"}` (12 to 128 characters, at most 72 bytes). Ends every session of the account.
+Used or expired token: `401 AUTH_INVALID`. Too short or too long: `400 VALIDATION_ERROR` (the token stays usable).
+Rate limit: 10 per hour per IP.
