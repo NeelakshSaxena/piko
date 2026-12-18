@@ -31,33 +31,42 @@ class LocationView:
 
 def member_location(db: Session, principal: UserPrincipal, member_id: uuid.UUID) -> LocationView:
     member = viewable_member(db, principal, member_id)
-    now = datetime.now(UTC)
-    row = db.execute(
-        select(Device, DeviceLatestState)
-        .outerjoin(DeviceLatestState, DeviceLatestState.device_id == Device.id)
-        .where(Device.owner_member_id == member.id, Device.status != "revoked")
-        .order_by(DeviceLatestState.location_occurred_at.desc().nulls_last(), Device.paired_at)
-        .limit(1)
-    ).first()
     # Metadata only: the audit row never carries coordinates.
     audit.record(
         db, action="location_accessed", resource_type="member", family_id=member.family_id,
         actor_user_id=principal.user_id, resource_id=member.id,
     )  # fmt: skip
     db.commit()
+    return location_snapshot(db, member.id)[0]
+
+
+def location_snapshot(
+    db: Session, member_id: uuid.UUID, now: datetime | None = None
+) -> tuple[LocationView, DeviceLatestState | None]:
+    """The member's latest location from their most recently located non-revoked device, plus that
+    device's latest-state row. No authorization or audit here: callers do both first."""
+    now = now or datetime.now(UTC)
+    row = db.execute(
+        select(Device, DeviceLatestState)
+        .outerjoin(DeviceLatestState, DeviceLatestState.device_id == Device.id)
+        .where(Device.owner_member_id == member_id, Device.status != "revoked")
+        .order_by(DeviceLatestState.location_occurred_at.desc().nulls_last(), Device.paired_at)
+        .limit(1)
+    ).first()
     if row is None:
-        return LocationView(member.id, None, False, "unknown", None, "unknown")
+        return LocationView(member_id, None, False, "unknown", None, "unknown"), None
     device, state = row
     status = device_status(device.last_activity_at, now)
     occurred = state.location_occurred_at if state else None
     freshness, age = classify_freshness(occurred, now)
     if state is None or freshness == "unknown":
         # No data, or older than 24h: coordinates are withheld rather than shown as current.
-        return LocationView(
-            member.id, device.id, False, "unknown", age, status, occurred_at=occurred
+        view = LocationView(
+            member_id, device.id, False, "unknown", age, status, occurred_at=occurred
         )
-    return LocationView(
-        member_id=member.id,
+        return view, state
+    view = LocationView(
+        member_id=member_id,
         device_id=device.id,
         available=True,
         freshness=freshness,
@@ -73,3 +82,4 @@ def member_location(db: Session, principal: UserPrincipal, member_id: uuid.UUID)
         occurred_at=occurred,
         received_at=state.location_received_at,
     )
+    return view, state

@@ -104,3 +104,8 @@ Implemented and tested: durable notification outbox, FCM + Web Push, Android mes
 - Migration `0007` was approved by the user but its apply command was denied by the permission check; **production is still `0006`** and a verified final backup exists. See `docs/verification/journeys-hardening-and-key-impact.md` section 9 for the exact next steps. Backend deploy to Vercel is also still pending (needs the owner).
 - Android parent mode: decided but deferred by the user; not started.
 
+
+## Update 2026-12-18: 24-hour share link built on a branch (gates OPEN, nothing merged or deployed)
+- ADR-029 built on `feat/share-link`: parents make a 24-hour link with a temporary username and password for one child; the viewer sees location, route since creation and health, never SOS, messages or journeys. Web and backend only; no Android change.
+- Tests on a local throwaway database: backend 537 passed, web 158 passed, ruff, mypy, typecheck and build clean. Evidence: `docs/verification/share-links.md`.
+- New migration `0008` (`share_links`) depends on `0007`. **Neither is applied; production is still `0006`.** Apply `0007` first, then `0008`, only with the owner's approval.

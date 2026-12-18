@@ -27,6 +27,7 @@ PUBLIC = {
     ("POST", "/api/v1/auth/session"),  # credentials in body
     ("POST", "/api/v1/devices/pair"),  # pairing code in body
     ("POST", "/api/v1/invitations/accept"),  # invite code + invited email in body (ADR-017)
+    ("POST", "/api/v1/share/session"),  # share link + username + password in body (ADR-029)
     ("POST", "/api/v1/internal/outbox/run"),  # shared-secret header (ADR-023), tested separately
     ("GET", "/api/v1/internal/outbox/health"),  # same
     ("POST", "/api/v1/internal/retention/run"),  # same

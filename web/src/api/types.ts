@@ -212,3 +212,58 @@ export interface WebPushSubscriptionBody {
   endpoint: string
   keys: { p256dh: string; auth: string }
 }
+
+// ---- share links (ADR-029) ----
+export type ShareState = 'active' | 'expired' | 'revoked' | 'locked'
+
+/** Returned once when a parent creates a link; the link token and password are never retrievable again. */
+export interface ShareIssued {
+  share_id: string
+  member_id: string
+  label: string | null
+  link_token: string
+  username: string
+  password: string
+  expires_at: string
+}
+
+export interface ShareSummary {
+  share_id: string
+  member_id: string
+  member_name: string | null
+  label: string | null
+  username: string
+  state: ShareState
+  created_at: string
+  expires_at: string
+  last_viewed_at: string | null
+}
+
+export interface ShareSignIn {
+  viewer_token: string
+  expires_at: string
+}
+
+/** Everything a share viewer can see. No ids, SOS, messages or journeys, by design. */
+export interface SharedView {
+  member_name: string | null
+  label: string | null
+  expires_at: string
+  available: boolean
+  freshness: Freshness
+  freshness_seconds: number | null
+  device_status: DeviceStatus
+  coordinates?: { latitude: number; longitude: number } | null
+  accuracy_meters?: number | null
+  occurred_at?: string | null
+  health: {
+    battery_percent: number | null
+    battery_is_charging: boolean | null
+    battery_updated_at: string | null
+    network_type: string | null
+    network_updated_at: string | null
+  }
+  route: { latitude: number; longitude: number; occurred_at: string }[]
+  route_since: string
+  route_truncated: boolean
+}

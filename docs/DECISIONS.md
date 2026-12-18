@@ -480,3 +480,38 @@ Status: accepted (2026-10-29). Closes audit findings M1, M2, M3, M4 and M6 (docs
   below the free plans' 100. Identical simultaneous lookups share one call. A budget that cannot be read fails closed.
 - Consequence: `0007` adds `journeys.revision`, `live_data_usage` and a partial index for tombstones; the phone database is
   version 4. Nothing here changes manual mode, device isolation or what a family member can see.
+
+## ADR-029: 24-hour share link with a temporary login (2026-12-18)
+Status: Proposed on the owner's request; built and tested on branch `feat/share-link`; NOT merged, NOT deployed, migration `0008` NOT applied anywhere but a local throwaway database.
+- **What it is.** A parent or family admin makes a link for one child. Creating it returns three things once: a link
+  (`/share#<token>`), a temporary username (`piko-` + 6 characters) and a temporary password (12 characters shown as
+  `XXXX-XXXX-XXXX`, from the pairing alphabet). The person who gets them signs in on the public web page `/share` and
+  sees that child's live location, the route since the link was made, and phone health (battery, charging, network).
+  The link stops working 24 hours after it is made, or earlier when a parent stops it. No Android change.
+- **What the viewer never sees.** SOS incidents, messages, journeys, other members, device ids, family ids, member ids
+  or anything a guardian could change. The view endpoint is read-only and accepts only a viewer token (`pks_`), which no
+  other endpoint accepts. "Trips" means the location route since the link was created, not Journeys: journeys are
+  device-owned and private under ADR-026, and this ADR does not change that.
+- **Nothing secret is stored in clear.** The link token (`token_urlsafe(32)`) and the password are stored as HMACs with the
+  server's existing key (labels `share-link` and `share-password`); the viewer token as sha256. The username is not a
+  secret. The link token travels in the URL fragment, which browsers do not send to servers or put in Referer.
+- **Who can do what.** Create, list and stop: `parent` and `family_admin` only (`ADMIN_ROLES`); a guardian gets `403`,
+  another family `404 NOT_FOUND_OR_NOT_VISIBLE`. Only a member whose role is `child` can be shared.
+- **A link dies when** it is stopped, it reaches 24 hours, 10 wrong passwords lock it, the child is no longer an active
+  child, the family is no longer active, or the parent who made it is no longer authorised (same rule as pairing codes,
+  `issuer_is_authorised`). Every check runs on every view, so a stopped link closes on the viewer's next refresh.
+- **Brute force and abuse.** Every sign-in refusal (unknown link, wrong username, wrong password, expired, stopped,
+  locked) gets the same `401 AUTH_INVALID "Invalid or expired share link."`. Wrong passwords are counted on the row, so
+  restarts and several server instances cannot reset the count. Rate limits: sign-in 10 per 5 minutes per IP, view 30 per
+  minute per IP, create 20 per hour per user; at most 20 active links per family.
+- **One viewer at a time.** A new sign-in replaces the earlier viewer session on that link. This is "once to someone":
+  if the details are passed on, the newest person to sign in is the only one who can see, and the parent can stop it.
+- **Audit.** `share_created`, `share_revoked`, `share_signed_in` (success and failure, with a reason) on resource type
+  `share`. Each view is recorded as `location_accessed` with `{"scope": "share", "share_id": ...}` and no actor. Audit
+  rows hold no coordinates and no secrets.
+- **Retention.** A share link row is deleted 7 days after it expired or was stopped (retention rule `share_links`).
+- **Defaults chosen by the implementer** (the owner can change any): 24 hours, not renewable; one child per link; route
+  capped at the newest 500 points; coordinates hidden when the last fix is older than 24 hours, as on the family page;
+  the viewer token is kept in the browser tab's `sessionStorage`, so closing the tab signs the viewer out.
+- **Consequences.** Migration `0008` adds `share_links` and widens the two audit check constraints. It depends on `0007`,
+  which is not applied in production yet (production is `0006`), so `0007` must go first. No new dependencies.

@@ -17,6 +17,10 @@ import type {
   PairingCode,
   RefreshResponse,
   SessionResponse,
+  ShareIssued,
+  ShareSignIn,
+  ShareSummary,
+  SharedView,
   WebPushSubscriptionBody,
 } from './types'
 
@@ -354,5 +358,25 @@ export class ApiClient {
       auth: false,
       body: { invite_code: code, email, password, full_name: fullName || undefined },
     })
+  }
+
+  // ---- share links (ADR-029) ----
+  createShare(memberId: string, label?: string): Promise<ShareIssued> {
+    return this.request('POST', '/shares', { body: { member_id: memberId, ...(label ? { label } : {}) } })
+  }
+  async shares(familyId: string): Promise<ShareSummary[]> {
+    const page = await this.request<{ shares: ShareSummary[] }>('GET', `/families/${familyId}/shares`)
+    return requireList(page, 'shares').shares
+  }
+  revokeShare(shareId: string): Promise<void> {
+    return this.request('DELETE', `/shares/${shareId}`)
+  }
+  /** Public: the viewer has no Piko account. Never touches the parent's session. */
+  shareSignIn(link: string, username: string, password: string): Promise<ShareSignIn> {
+    return this.send('POST', '/share/session', { body: { link, username, password }, bearer: null })
+  }
+  /** Uses only the viewer token; a 401 means the link ended and is never "refreshed". */
+  sharedView(viewerToken: string): Promise<SharedView> {
+    return this.send('GET', '/share/view', { bearer: viewerToken })
   }
 }

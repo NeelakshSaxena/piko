@@ -44,6 +44,10 @@ const SettingsPage = lazy(() =>
 const SosPage = lazy(() =>
   import("./pages/SosPage").then((m) => ({ default: m.SosPage })),
 );
+// Public, but it carries the map, so it loads only when a share link is opened.
+const SharePage = lazy(() =>
+  import("./pages/SharePage").then((m) => ({ default: m.SharePage })),
+);
 const Layout = lazy(() =>
   import("./components/Layout").then((m) => ({ default: m.Layout })),
 );
@@ -101,6 +105,7 @@ export function AppRoutes() {
         <Route path="/join" element={<JoinPage />} />
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/share" element={<SharePage />} />
         <Route path="/" element={<RootRoute />}>
           <Route index element={<OverviewPage />} />
         </Route>

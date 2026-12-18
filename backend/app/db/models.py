@@ -197,8 +197,9 @@ AUDIT_ACTIONS = (
     "location_accessed", "sos_created", "sos_resolved", "credential_rotated", "session_revoked",
     "settings_changed", "member_joined", "sos_acknowledged", "push_registered", "push_revoked",
     "message_read", "mcp_token_issued", "mcp_token_revoked", "mcp_tool_called",
+    "share_created", "share_revoked", "share_signed_in",
 )  # fmt: skip
-AUDIT_RESOURCES = ("user", "family", "device", "member", "incident")
+AUDIT_RESOURCES = ("user", "family", "device", "member", "incident", "share")
 
 
 class AuditEvent(Base):
@@ -489,3 +490,33 @@ class JourneyEvent(Base):
     occurred_at: Mapped[datetime] = mapped_column(TS)
     received_at: Mapped[datetime] = mapped_column(TS)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class ShareLink(Base):
+    """A read-only, 24-hour view of ONE child's location, route and phone health for one outside person
+    (ADR-029). The link token and the temporary password are stored only as keyed HMACs and the viewer
+    session only as a SHA-256, so a database leak reveals none of them. Never shows SOS, messages or
+    journeys."""
+
+    __tablename__ = "share_links"
+    __table_args__ = (
+        CheckConstraint(_in("status", ("active", "revoked", "locked"))),
+        CheckConstraint("failed_attempts >= 0"),
+        Index("ix_share_links_family_created", "family_id", text("created_at DESC")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    family_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("families.id"))
+    member_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("family_memberships.id"))  # the child
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    label: Mapped[str | None] = mapped_column(String(60))  # who it is for, typed by the parent
+    link_hash: Mapped[str] = mapped_column(String(64), unique=True)  # keyed HMAC of the URL token
+    username: Mapped[str] = mapped_column(String(32))  # generated; not a secret on its own
+    password_hash: Mapped[str] = mapped_column(String(64))  # keyed HMAC of the generated password
+    viewer_session_hash: Mapped[str | None] = mapped_column(String(64), unique=True)  # SHA-256
+    status: Mapped[str] = mapped_column(String(16), default="active", server_default="active")
+    failed_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(TS)
+    expires_at: Mapped[datetime] = mapped_column(TS)
+    revoked_at: Mapped[datetime | None] = mapped_column(TS)
+    last_viewed_at: Mapped[datetime | None] = mapped_column(TS)

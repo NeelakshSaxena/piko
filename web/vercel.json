@@ -17,7 +17,7 @@
       ]
     },
     {
-      "source": "/(login|join|signup|map|activity|health|family|sos|messages|alerts|settings|welcome)",
+      "source": "/(login|join|signup|map|activity|health|family|sos|messages|alerts|settings|welcome|share)",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     },
     {

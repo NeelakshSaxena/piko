@@ -113,6 +113,7 @@ export function sessionRoutes(role: Role = 'parent', withChild = true): Routes {
     'GET /families': json({ families: [summary(role)] }),
     [`GET /families/${FAMILY_ID}`]: json(detail(role, withChild)),
     'GET /sos/incidents': json({ incidents: [], total_count: 0, has_more: false }),
+    [`GET /families/${FAMILY_ID}/shares`]: json({ shares: [] }),
   }
 }
 

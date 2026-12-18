@@ -580,3 +580,14 @@ Tracking sessions, arrivals, expected times and destination positions live **onl
 Android store `piko-journeys.db` (version 4): `journeys` (+ `synced_updated_at`, `revision`, `synced_revision`, `upload_attempted`), `journey_legs` (+ destination position,
 expected times), `journey_deletions`, `journey_tracking`, `journey_arrivals`, `journey_events`, `journey_alerts`.
 Migrations 1 -> 2 -> 3 -> 4 keep existing journeys (tested on a device image).
+
+## Share links (ADR-029, migration 0008)
+
+| Table | Purpose | Notes |
+|---|---|---|
+| `share_links` | one 24-hour view of one child for one outside person | FKs to `families`, `family_memberships` (the child) and `users` (who made it). `link_hash` (unique) and `password_hash` are HMACs; `viewer_session_hash` (unique, nullable) is the sha256 of the current viewer token. `username` is plain. `status` is `active`, `revoked` or `locked` (CHECKed); "expired" is derived from `expires_at`. `failed_attempts` counts wrong passwords (10 locks). Also `label` (<= 60), `created_at`, `expires_at`, `revoked_at`, `last_viewed_at`. Index `(family_id, created_at DESC)`. |
+
+Audit: actions `share_created`, `share_revoked`, `share_signed_in`; resource type `share`. A view is recorded as
+`location_accessed` with meta `{"scope": "share", "share_id": ...}`.
+
+Retention: a `share_links` row is deleted 7 days after it expired or was stopped.
