@@ -109,3 +109,9 @@ Implemented and tested: durable notification outbox, FCM + Web Push, Android mes
 - ADR-029 built on `feat/share-link`: parents make a 24-hour link with a temporary username and password for one child; the viewer sees location, route since creation and health, never SOS, messages or journeys. Web and backend only; no Android change.
 - Tests on a local throwaway database: backend 537 passed, web 158 passed, ruff, mypy, typecheck and build clean. Evidence: `docs/verification/share-links.md`.
 - New migration `0008` (`share_links`) depends on `0007`. **Neither is applied; production is still `0006`.** Apply `0007` first, then `0008`, only with the owner's approval.
+
+## Update 2026-12-18: forgot password with an emailed code (ADR-030)
+- Built on `feat/password-reset`, on top of the merged share link (PR #3): "Forgot your password?" on the web sign-in page emails a one-time code to the account's own address, then sets a new password and signs out every device. Web and backend only.
+- Email goes over SMTP from Piko itself; Supabase's built-in mail cannot send it (Piko does not use Supabase Auth). The feature answers "not set up" until `PIKO_SMTP_HOST`, `PIKO_SMTP_FROM` and the SMTP login are set.
+- Tests on a local throwaway database: backend 559 passed, web 164 passed, ruff, mypy, typecheck, build and npm audit clean. Evidence: `docs/verification/password-reset.md`.
+- New migration `0009` (`password_resets`) depends on `0008`, which depends on `0007`. Apply in order.

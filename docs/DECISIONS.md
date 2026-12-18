@@ -515,3 +515,30 @@ Status: Proposed on the owner's request; built and tested on branch `feat/share-
   the viewer token is kept in the browser tab's `sessionStorage`, so closing the tab signs the viewer out.
 - **Consequences.** Migration `0008` adds `share_links` and widens the two audit check constraints. It depends on `0007`,
   which is not applied in production yet (production is `0006`), so `0007` must go first. No new dependencies.
+
+## ADR-030: Forgot password with an emailed one-time code (2026-12-18)
+Status: Built on the owner's request on branch `feat/password-reset`; migration `0009`.
+- **Why not Supabase's mail.** The owner asked for "Supabase mail". Piko does not use Supabase Auth: accounts live in
+  `piko.users` with Piko's own bcrypt hashes and JWTs (ADR-008). Supabase's built-in mailer only sends Supabase Auth's
+  own emails, only to the project's team members, a few per hour, and Supabase says it is not for production. It has no
+  API for sending another app's message. So Piko sends the email itself over SMTP (Python's standard `smtplib`, no new
+  dependency). Any SMTP provider works, including the same one a Supabase project would use as "custom SMTP".
+- **Off until set up.** With no `PIKO_SMTP_HOST` and `PIKO_SMTP_FROM`, all three endpoints answer
+  `503 SERVICE_UNAVAILABLE "Password reset by email is not set up on this server."` and nothing is stored. The SMTP
+  password is a secret file (`PIKO_SMTP_PASSWORD_FILE`, or `PIKO_SMTP_PASSWORD_B64` on Vercel).
+- **Flow.** (1) `request` with an email: if it is an active adult account, Piko emails a 9-character code in the
+  pairing alphabet (`XXX-XXX-XXX`), valid 15 minutes, to that account's own address and to nothing else. (2) `verify`
+  with email and code returns a one-use reset token valid 10 minutes. (3) `complete` with the token and a new password
+  (12 to 128 characters, at most 72 bytes) sets the password, ends every signed-in session of that account, and sends a
+  "your password was changed" notice. There is no way to reset an account without the code sent to its own address.
+- **Enumeration.** `request` gives the same `202 {"status": "sent_if_account_exists"}` for every address, and is padded
+  to at least 2.5 seconds so known and unknown addresses take about the same time. A child account (unusable password)
+  is treated as unknown. A failed send is logged and audited, and the user still sees the same answer.
+- **Guessing.** The code is stored as an HMAC bound to the account (`password-reset` label), the token as sha256. Five
+  wrong codes lock that code; a new request replaces any open one; at most 3 requests per account per hour (counted in
+  the database); per-IP limits 5 requests and 10 verify/complete calls per hour.
+- **Login lockout.** A completed reset counts as a fresh start for the login-failure count, like a successful login.
+- **Audit and retention.** Actions `password_reset_requested`, `password_reset_verified`, `password_reset_completed`
+  on resource type `user`, with success or a reason; no codes, tokens or passwords. Rows are deleted after one day.
+- **Limits.** Web only; the Android app has no sign-in screen of its own for parents. If the SMTP server is slower than
+  2.5 seconds, a known address can answer slower than an unknown one.

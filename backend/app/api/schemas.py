@@ -129,6 +129,30 @@ class InviteResponse(Response):
     expires_at: datetime
 
 
+class PasswordResetRequest(Request):
+    email: str = Field(min_length=3, max_length=255)
+
+
+class PasswordResetRequestResponse(Response):
+    status: Literal["sent_if_account_exists"]
+    code_expires_in: int
+
+
+class PasswordResetVerifyRequest(Request):
+    email: str = Field(min_length=3, max_length=255)
+    code: str = Field(min_length=9, max_length=16)
+
+
+class PasswordResetVerifyResponse(Response):
+    reset_token: str
+    expires_in: int
+
+
+class PasswordResetCompleteRequest(Request):
+    reset_token: str = Field(min_length=20, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
+
+
 class AcceptInvitationRequest(Request):
     invite_code: str = Field(min_length=1, max_length=32)
     email: str = Field(min_length=3, max_length=255)

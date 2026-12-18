@@ -93,6 +93,21 @@ class Settings(BaseSettings):
     # Defaults sit under Aviationstack's free plan (100 a month); raise them only for a plan that allows it.
     live_data_daily_budget: int = Field(default=10, ge=0, le=100000)
     live_data_monthly_budget: int = Field(default=90, ge=0, le=1000000)
+    # Password reset by emailed code (ADR-030). Off until an SMTP server is configured: Piko keeps its own
+    # accounts, so Supabase Auth's built-in mailer cannot send these. The password is read from a file.
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_security: Literal["starttls", "ssl"] = "starttls"
+    smtp_username: str | None = None
+    smtp_password_file: Path | None = None  # secret file, never in env dumps or the repo
+    smtp_from: str | None = None  # e.g. "Piko <no-reply@example.com>"
+    smtp_timeout_seconds: int = Field(default=10, ge=1, le=30)
+    password_reset_code_ttl_seconds: int = Field(default=15 * 60, ge=60, le=3600)
+    password_reset_token_ttl_seconds: int = Field(default=10 * 60, ge=60, le=3600)
+    password_reset_max_attempts: int = Field(default=5, ge=1, le=20)
+    password_reset_max_requests_per_hour: int = Field(default=3, ge=1, le=20)
+    # Every "send me a code" answer takes at least this long, so timing does not reveal accounts.
+    password_reset_min_response_ms: int = Field(default=2500, ge=0, le=10000)
     # Volume caps and retention (audit F-04, backlog item 11).
     sos_max_unresolved_per_device: int = 50
     messages_max_per_device_per_day: int = 500

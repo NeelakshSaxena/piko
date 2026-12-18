@@ -15,6 +15,8 @@ import type {
   InviteResult,
   MemberLocation,
   PairingCode,
+  PasswordResetRequested,
+  PasswordResetVerified,
   RefreshResponse,
   SessionResponse,
   ShareIssued,
@@ -352,6 +354,20 @@ export class ApiClient {
   }
   invite(familyId: string, email: string, role: InvitableRole): Promise<InviteResult> {
     return this.request('POST', `/families/${familyId}/members`, { body: { email, role } })
+  }
+  /** Asks for a reset code by email. The answer is the same whether or not the address has an account. */
+  requestPasswordReset(email: string): Promise<PasswordResetRequested> {
+    return this.request('POST', '/auth/password-reset/request', { auth: false, retry: false, body: { email } })
+  }
+  verifyPasswordReset(email: string, code: string): Promise<PasswordResetVerified> {
+    return this.request('POST', '/auth/password-reset/verify', { auth: false, retry: false, body: { email, code } })
+  }
+  completePasswordReset(resetToken: string, newPassword: string): Promise<void> {
+    return this.request('POST', '/auth/password-reset/complete', {
+      auth: false,
+      retry: false,
+      body: { reset_token: resetToken, new_password: newPassword },
+    })
   }
   acceptInvite(code: string, email: string, password: string, fullName?: string): Promise<AcceptResult> {
     return this.request('POST', '/invitations/accept', {

@@ -129,6 +129,16 @@ export interface InviteResult {
   expires_at: string
 }
 
+export interface PasswordResetRequested {
+  status: 'sent_if_account_exists'
+  code_expires_in: number
+}
+
+export interface PasswordResetVerified {
+  reset_token: string
+  expires_in: number
+}
+
 export interface AcceptResult {
   user_id: string
   family_id: string

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   CHILD_ID, DEVICE_ID, FAMILY_ID, a11yViolations, apiError, detail, device, history, json, location, renderApp, sessionRoutes,
 } from '../test/helpers'
+import type { Routes } from '../test/helpers'
 import { eventsToCsv } from './HealthPage'
 
 // Leaflet needs real layout; the map component is exercised in the browser, not in jsdom.
@@ -441,5 +442,110 @@ describe('settings', () => {
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
     expect(screen.getByText('Test Family', { selector: 'dd' })).toBeInTheDocument()
     expect(await a11yViolations(view.container)).toEqual([])
+  })
+})
+
+describe('forgot password', () => {
+  const resetRoutes = (overrides: Routes = {}): Routes => ({
+    'POST /auth/password-reset/request': json({ status: 'sent_if_account_exists', code_expires_in: 900 }, 202),
+    'POST /auth/password-reset/verify': json({ reset_token: 'tok-123', expires_in: 600 }),
+    'POST /auth/password-reset/complete': json(null, 204),
+    ...overrides,
+  })
+
+  it('is linked from the sign-in page', async () => {
+    renderApp('/login', {}, { signedIn: false })
+    expect(await screen.findByRole('link', { name: 'Forgot your password?' })).toHaveAttribute('href', '/forgot-password')
+  })
+
+  it('walks through email, code and new password, and is accessible at each step', async () => {
+    const view = renderApp('/forgot-password', resetRoutes(), { signedIn: false })
+    await screen.findByRole('heading', { name: 'Reset your password' })
+    expect(await a11yViolations(view.container)).toEqual([])
+
+    await userEvent.type(screen.getByLabelText('Email'), 'pat@example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('If pat@example.com has a Piko account, a code is on its way')
+    expect(screen.getByRole('status')).toHaveTextContent('expires in 15 minutes')
+    expect(await a11yViolations(view.container)).toEqual([])
+
+    await userEvent.type(screen.getByLabelText('Code from the email'), 'abc-def-ghj')
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByLabelText(/^New password/)
+    expect(await a11yViolations(view.container)).toEqual([])
+
+    await userEvent.type(screen.getByLabelText(/^New password/), 'a long enough passphrase')
+    await userEvent.type(screen.getByLabelText('Repeat the new password'), 'a long enough passphrase')
+    await userEvent.click(screen.getByRole('button', { name: 'Save new password' }))
+    await screen.findByRole('heading', { name: 'Your password is changed' })
+
+    const bodies = view.server.impl.mock.calls.map(([, init]) => JSON.parse(String((init as RequestInit).body)))
+    expect(bodies).toEqual([
+      { email: 'pat@example.com' },
+      { email: 'pat@example.com', code: 'ABC-DEF-GHJ' },
+      { reset_token: 'tok-123', new_password: 'a long enough passphrase' },
+    ])
+  })
+
+  it('shows the server message for a wrong code and lets you ask for a new one', async () => {
+    const view = renderApp(
+      '/forgot-password',
+      resetRoutes({ 'POST /auth/password-reset/verify': apiError(401, 'AUTH_INVALID', 'That code is wrong or has expired. Ask for a new code.') }),
+      { signedIn: false },
+    )
+    await userEvent.type(await screen.findByLabelText('Email'), 'pat@example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }))
+    await userEvent.type(await screen.findByLabelText('Code from the email'), 'ZZZ-ZZZ-ZZZ')
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('That code is wrong or has expired. Ask for a new code.')
+    await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }))
+    await waitFor(() => expect(view.server.calls.filter((c) => c === 'POST /auth/password-reset/request')).toHaveLength(2))
+  })
+
+  it('checks the new password locally before saving it', async () => {
+    const view = renderApp('/forgot-password', resetRoutes(), { signedIn: false })
+    await userEvent.type(await screen.findByLabelText('Email'), 'pat@example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }))
+    await userEvent.type(await screen.findByLabelText('Code from the email'), 'ABC-DEF-GHJ')
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await userEvent.type(await screen.findByLabelText(/^New password/), 'short')
+    await userEvent.type(screen.getByLabelText('Repeat the new password'), 'short')
+    await userEvent.click(screen.getByRole('button', { name: 'Save new password' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('at least 12 characters')
+    await userEvent.clear(screen.getByLabelText(/^New password/))
+    await userEvent.type(screen.getByLabelText(/^New password/), 'a long enough passphrase')
+    await userEvent.clear(screen.getByLabelText('Repeat the new password'))
+    await userEvent.type(screen.getByLabelText('Repeat the new password'), 'a different passphrase!')
+    await userEvent.click(screen.getByRole('button', { name: 'Save new password' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('The two passwords are not the same.')
+    expect(view.server.calls).not.toContain('POST /auth/password-reset/complete')
+  })
+
+  it('says plainly when this server has no email set up', async () => {
+    renderApp(
+      '/forgot-password',
+      resetRoutes({ 'POST /auth/password-reset/request': apiError(503, 'SERVICE_UNAVAILABLE', 'Password reset by email is not set up on this server.') }),
+      { signedIn: false },
+    )
+    await userEvent.type(await screen.findByLabelText('Email'), 'pat@example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Password reset by email is not set up on this server.')
+  })
+
+  it('starts over when the reset has expired', async () => {
+    renderApp(
+      '/forgot-password',
+      resetRoutes({ 'POST /auth/password-reset/complete': apiError(401, 'AUTH_INVALID', 'This reset has expired. Start again with a new code.') }),
+      { signedIn: false },
+    )
+    await userEvent.type(await screen.findByLabelText('Email'), 'pat@example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }))
+    await userEvent.type(await screen.findByLabelText('Code from the email'), 'ABC-DEF-GHJ')
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await userEvent.type(await screen.findByLabelText(/^New password/), 'a long enough passphrase')
+    await userEvent.type(screen.getByLabelText('Repeat the new password'), 'a long enough passphrase')
+    await userEvent.click(screen.getByRole('button', { name: 'Save new password' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('This reset has expired. Start again with a new code.')
+    expect(screen.getByRole('button', { name: 'Email me a code' })).toBeInTheDocument()
   })
 })

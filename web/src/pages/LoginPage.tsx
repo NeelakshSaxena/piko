@@ -75,6 +75,9 @@ export function LoginPage() {
           <button type="submit" className="btn btn-primary" disabled={busy || !email || !password}>
             {busy ? 'Signing in…' : 'Sign in'}
           </button>
+          <p className="small">
+            <Link to="/forgot-password">Forgot your password?</Link>
+          </p>
         </form>
       </Card>
       <p className="muted">

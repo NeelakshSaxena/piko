@@ -25,8 +25,10 @@ from app.services.devices import DeviceService
 from app.services.invitations import InvitationService
 from app.services.journeys import JourneyService
 from app.services.live_data import DatabaseBudget, LiveData
+from app.services.mailer import build_mailer
 from app.services.messages import MessageService
 from app.services.notifications import NotificationService, PushTransport
+from app.services.password_reset import PasswordResetService
 from app.services.push import PushRegistry
 from app.services.retention import RetentionService
 from app.services.shares import ShareService
@@ -82,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.devices = DeviceService(settings, hmac_key)
     app.state.invitations = InvitationService(settings, hmac_key)
     app.state.shares = ShareService(hmac_key)
+    app.state.password_reset = PasswordResetService(settings, hmac_key, build_mailer(settings))
     app.state.telemetry = TelemetryService(settings)
     app.state.push = PushRegistry(settings, hmac_key)
     app.state.notifier = NotificationService(settings, app.state.push, build_transports(settings))

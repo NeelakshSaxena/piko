@@ -591,3 +591,12 @@ Audit: actions `share_created`, `share_revoked`, `share_signed_in`; resource typ
 `location_accessed` with meta `{"scope": "share", "share_id": ...}`.
 
 Retention: a `share_links` row is deleted 7 days after it expired or was stopped.
+
+## Password reset (ADR-030, migration 0009)
+
+| Table | Purpose | Notes |
+|---|---|---|
+| `password_resets` | one emailed reset code and, once checked, its one-use reset token | FK `user_id` to `users`. `code_hash` is an HMAC of user id and code; `reset_token_hash` (unique, nullable) is a sha256. `status` is `pending`, `verified`, `used`, `revoked` or `locked` (CHECKed). `attempts` counts wrong codes (5 locks). Also `created_at`, `expires_at`, `verified_at`, `token_expires_at`, `used_at`. Index `(user_id, created_at)`. |
+
+Audit: actions `password_reset_requested`, `password_reset_verified`, `password_reset_completed`.
+Retention: rows are deleted one day after they were created.

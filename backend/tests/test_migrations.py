@@ -26,6 +26,7 @@ SAFETY_TABLES = {"sos_incidents", "messages"}
 PUSH_TABLES = {"device_push_tokens", "web_push_subscriptions", "notification_outbox"}
 JOURNEY_TABLES = {"journeys", "journey_legs", "journey_events", "live_data_usage"}
 SHARE_TABLES = {"share_links"}
+RESET_TABLES = {"password_resets"}
 HEAD_TABLES = (
     PHASE2_TABLES
     | PHASE3_TABLES
@@ -34,6 +35,7 @@ HEAD_TABLES = (
     | PUSH_TABLES
     | JOURNEY_TABLES
     | SHARE_TABLES
+    | RESET_TABLES
 )
 
 
@@ -89,7 +91,7 @@ def test_upgrade_from_previous_schema_preserves_data(scratch: tuple[Settings, En
             conn.execute(text("SELECT count(*) FROM users WHERE id = :i"), {"i": user_id}).scalar()
             == 1
         )
-        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0008"
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0009"
 
 
 def test_0004_applies_to_a_populated_0003_schema_without_touching_existing_rows(  # type: ignore[no-untyped-def]
@@ -147,8 +149,10 @@ def test_upgrade_is_idempotent_and_downgrades_cleanly(scratch: tuple[Settings, E
     cfg = alembic_config(s)
     command.upgrade(cfg, "head")
     command.upgrade(cfg, "head")  # no-op, no error
+    command.downgrade(cfg, "0008")
+    assert tables(engine) == HEAD_TABLES - RESET_TABLES
     command.downgrade(cfg, "0007")
-    assert tables(engine) == HEAD_TABLES - SHARE_TABLES
+    assert tables(engine) == HEAD_TABLES - RESET_TABLES - SHARE_TABLES
     command.downgrade(cfg, "0004")
     assert tables(engine) == PHASE2_TABLES | PHASE3_TABLES | INVITATION_TABLES | SAFETY_TABLES
     command.downgrade(cfg, "0003")
