@@ -35,6 +35,8 @@
 - No real phone or production data: the view was tested with fixture telemetry only.
 - Not deployed, so no browser test against the real Vercel hosts.
 
-## Known, unrelated
-- `npm audit --omit=dev` in `web/` reports 2 high findings in `react-router` 7.0.0-7.18.4. They are present on
-  `deployment` before this change; this branch does not upgrade it.
+## Dependency update
+- `npm audit --omit=dev` in `web/` reported 2 high findings in `react-router` 7.0.0-7.18.4 (GHSA-2rq8-3rm6-2w8f,
+  GHSA-qhgm-jj2j-75wj). They were already on `deployment` and failed CI's audit step. This branch moves
+  `react-router-dom` from `7.18.4` to `7.18.8` (lockfile: `react-router` 7.18.8, `set-cookie-parser` 2.7.3).
+- After the update: `npm audit --omit=dev` found 0 vulnerabilities; typecheck OK; vitest 158 passed; build OK.
